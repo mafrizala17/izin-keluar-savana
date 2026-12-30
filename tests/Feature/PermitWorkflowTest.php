@@ -133,8 +133,10 @@ class PermitWorkflowTest extends TestCase
         // Employee requests return confirmation
         Carbon::setTestNow('2026-12-14 12:25:00');
         $this->actingAs($this->karyawanA)
-            ->patch(route('permits.request-return', $permit))
-            ->assertRedirect(route('permits.show', $permit));
+            ->patch(route('permits.request-return', $permit), [
+                'keterangan' => 'Sudah kembali ke kantor',
+            ])
+            ->assertRedirect(route('permits.index'));
 
         $permit->refresh();
         $this->assertSame(PermitStatus::MenungguKonfirmasiKembali, $permit->status);
@@ -329,6 +331,59 @@ class PermitWorkflowTest extends TestCase
 
         $this->artisan('permits:expire')->assertSuccessful();
         $this->assertSame(PermitStatus::Kedaluwarsa, $overdue->fresh()->status);
+
+        Carbon::setTestNow();
+    }
+
+    public function test_employee_can_submit_return_modal_with_actual_times_and_required_note_on_deviation(): void
+    {
+        Carbon::setTestNow('2026-12-14 09:00:00');
+
+        $this->actingAs($this->karyawanA)
+            ->post(route('permits.store'), [
+                'jenis' => PermitType::Tugas->value,
+                'tanggal' => '2026-12-14',
+                'rencana_keluar' => '10:00',
+                'rencana_kembali' => '12:00',
+                'tujuan' => 'Kane Living',
+                'alasan' => 'Kunjungan klien',
+            ]);
+
+        $permit = ExitPermit::query()->firstOrFail();
+
+        $this->actingAs($this->kadivA)
+            ->post(route('approvals.approve', $permit), ['signature_data' => self::SAMPLE_SIGNATURE]);
+
+        // DataTables JSON marks permit as eligible for Kembali button
+        $this->actingAs($this->karyawanA)
+            ->getJson(route('permits.index'), ['X-Requested-With' => 'XMLHttpRequest'])
+            ->assertOk()
+            ->assertJsonFragment(['can_request_return' => true]);
+
+        // Submitting deviated actual times without keterangan fails
+        $this->actingAs($this->karyawanA)
+            ->from(route('permits.index'))
+            ->patch(route('permits.request-return', $permit), [
+                'aktual_keluar' => '10:30',
+                'aktual_kembali' => '12:40',
+                'keterangan' => '',
+            ])
+            ->assertSessionHasErrors('keterangan');
+
+        // Submitting with keterangan succeeds
+        $this->actingAs($this->karyawanA)
+            ->patch(route('permits.request-return', $permit), [
+                'aktual_keluar' => '10:30',
+                'aktual_kembali' => '12:40',
+                'keterangan' => 'Keluar telat menunggu dokumen dan jalan macet',
+            ])
+            ->assertRedirect(route('permits.index'));
+
+        $permit->refresh();
+        $this->assertSame(PermitStatus::MenungguKonfirmasiKembali, $permit->status);
+        $this->assertSame('10:30', $permit->aktual_keluar->format('H:i'));
+        $this->assertSame('12:40', $permit->aktual_kembali->format('H:i'));
+        $this->assertSame('Keluar telat menunggu dokumen dan jalan macet', $permit->keterangan_realisasi_kembali);
 
         Carbon::setTestNow();
     }

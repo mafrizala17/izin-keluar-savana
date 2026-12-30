@@ -92,7 +92,10 @@ class ExitPermitPolicy
     {
         return $user->hasRole('karyawan')
             && $exitPermit->user_id === $user->id
-            && $exitPermit->status === PermitStatus::SedangKeluar;
+            && in_array($exitPermit->status, [
+                PermitStatus::Disetujui,
+                PermitStatus::SedangKeluar,
+            ], true);
     }
 
     /**

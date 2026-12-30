@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Enums\PermitStatus;
 use App\Enums\PermitType;
+use App\Http\Requests\Permit\RequestReturnPermitRequest;
 use App\Http\Requests\Permit\StoreExitPermitRequest;
 use App\Models\Division;
 use App\Models\ExitPermit;
@@ -64,6 +65,12 @@ class PermitController extends Controller
                 ->addColumn('status_value', fn (ExitPermit $permit): string => $permit->status->value)
                 ->addColumn('tanggal_formatted', fn (ExitPermit $permit): string => $permit->tanggal->format('d/m/Y'))
                 ->addColumn('rencana_jam', fn (ExitPermit $permit): string => substr($permit->rencana_keluar, 0, 5).' - '.substr($permit->rencana_kembali, 0, 5))
+                ->addColumn('rencana_keluar_hhmm', fn (ExitPermit $permit): string => substr($permit->rencana_keluar, 0, 5))
+                ->addColumn('rencana_kembali_hhmm', fn (ExitPermit $permit): string => substr($permit->rencana_kembali, 0, 5))
+                ->addColumn('default_aktual_keluar', fn (ExitPermit $permit): string => $permit->aktual_keluar?->format('H:i') ?? substr($permit->rencana_keluar, 0, 5))
+                ->addColumn('default_aktual_kembali', fn (ExitPermit $permit): string => now()->format('H:i'))
+                ->addColumn('can_request_return', fn (ExitPermit $permit): bool => $user->can('requestReturn', $permit))
+                ->addColumn('request_return_url', fn (ExitPermit $permit): string => route('permits.request-return', $permit))
                 ->addColumn('show_url', fn (ExitPermit $permit): string => route('permits.show', $permit))
                 ->toJson();
         }
@@ -139,21 +146,30 @@ class PermitController extends Controller
     }
 
     /**
-     * Request return confirmation from Admin after the employee arrives back at the office.
+     * Request return confirmation from Admin/supervisor after the employee arrives back at the office.
      */
-    public function requestReturn(Request $request, ExitPermit $permit): RedirectResponse
+    public function requestReturn(RequestReturnPermitRequest $request, ExitPermit $permit): RedirectResponse
     {
         $this->authorize('requestReturn', $permit);
 
         try {
-            $this->workflow->requestReturn($permit, $request->user());
+            $this->workflow->requestReturn(
+                $permit,
+                $request->user(),
+                $request->validated('aktual_keluar'),
+                $request->validated('aktual_kembali'),
+                $request->validated('keterangan')
+            );
         } catch (DomainException $exception) {
-            return back()->with('error', $exception->getMessage());
+            return back()
+                ->withInput()
+                ->withErrors(['keterangan' => $exception->getMessage()])
+                ->with('error', $exception->getMessage());
         }
 
         return redirect()
-            ->route('permits.show', $permit)
-            ->with('status', 'Konfirmasi kembali berhasil diajukan ke Admin.');
+            ->route('permits.index')
+            ->with('status', 'Konfirmasi kembali berhasil dikirim.');
     }
 
     /**

@@ -11,10 +11,11 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Spatie\Permission\Traits\HasRoles;
 
-#[Fillable(['name', 'email', 'password', 'division_id', 'is_active'])]
+#[Fillable(['name', 'email', 'password', 'division_id', 'is_active', 'avatar_path', 'phone', 'address', 'job_title'])]
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable
 {
@@ -60,6 +61,16 @@ class User extends Authenticatable
             'password' => 'hashed',
             'is_active' => 'boolean',
         ];
+    }
+
+    /**
+     * Get the public URL of the user's profile avatar, if uploaded.
+     */
+    public function avatarUrl(): ?string
+    {
+        return $this->avatar_path !== null
+            ? Storage::disk('public')->url($this->avatar_path)
+            : null;
     }
 
     /**

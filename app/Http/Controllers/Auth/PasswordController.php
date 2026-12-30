@@ -5,16 +5,19 @@ namespace App\Http\Controllers\Auth;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\UpdatePasswordRequest;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\View\View;
 
 class PasswordController extends Controller
 {
     /**
-     * Display the change password form.
+     * Display the user's profile and change password page.
      */
-    public function edit(): View
+    public function edit(Request $request): View
     {
-        return view('auth.password');
+        $user = $request->user()->load(['division:id,nama', 'roles:id,name']);
+
+        return view('auth.password', compact('user'));
     }
 
     /**

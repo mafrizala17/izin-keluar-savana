@@ -209,20 +209,53 @@ class PermitWorkflowService
     /**
      * Allow the employee to request return confirmation after arriving back at the office.
      */
-    public function requestReturn(ExitPermit $permit, User $owner): ExitPermit
-    {
-        return DB::transaction(function () use ($permit, $owner): ExitPermit {
+    public function requestReturn(
+        ExitPermit $permit,
+        User $owner,
+        ?string $aktualKeluar = null,
+        ?string $aktualKembali = null,
+        ?string $keterangan = null
+    ): ExitPermit {
+        return DB::transaction(function () use ($permit, $owner, $aktualKeluar, $aktualKembali, $keterangan): ExitPermit {
             $locked = ExitPermit::query()->lockForUpdate()->findOrFail($permit->id);
 
             if ($locked->user_id !== $owner->id) {
                 throw new DomainException('Anda tidak berhak mengonfirmasi kepulangan izin ini.');
             }
 
-            if ($locked->status !== PermitStatus::SedangKeluar) {
-                throw new DomainException('Konfirmasi kembali hanya dapat diajukan saat status sedang keluar.');
+            if (! in_array($locked->status, [
+                PermitStatus::Disetujui,
+                PermitStatus::SedangKeluar,
+            ], true)) {
+                throw new DomainException('Konfirmasi kembali hanya dapat diajukan saat status disetujui atau sedang keluar.');
+            }
+
+            $datePrefix = $locked->tanggal->format('Y-m-d');
+            $timezone = config('app.timezone');
+
+            $resolvedOut = $aktualKeluar !== null && $aktualKeluar !== ''
+                ? CarbonImmutable::parse("{$datePrefix} {$aktualKeluar}", $timezone)
+                : ($locked->aktual_keluar !== null ? CarbonImmutable::instance($locked->aktual_keluar) : null);
+
+            $resolvedIn = $aktualKembali !== null && $aktualKembali !== ''
+                ? CarbonImmutable::parse("{$datePrefix} {$aktualKembali}", $timezone)
+                : null;
+
+            $plannedOut = CarbonImmutable::parse("{$datePrefix} {$locked->rencana_keluar}", $timezone);
+            $plannedIn = CarbonImmutable::parse("{$datePrefix} {$locked->rencana_kembali}", $timezone);
+
+            $outDeviates = $resolvedOut !== null && $this->differsFromPlan($plannedOut, $resolvedOut);
+            $inDeviates = $resolvedIn !== null && $this->differsFromPlan($plannedIn, $resolvedIn);
+            $cleanNote = $this->normalizeNote($keterangan);
+
+            if (($outDeviates || $inDeviates) && $cleanNote === null) {
+                throw new DomainException('Keterangan wajib diisi karena waktu keluar atau kembali aktual di luar rencana.');
             }
 
             $locked->forceFill([
+                'aktual_keluar' => $resolvedOut ?? $locked->aktual_keluar,
+                'aktual_kembali' => $resolvedIn ?? $locked->aktual_kembali,
+                'keterangan_realisasi_kembali' => $cleanNote ?? $locked->keterangan_realisasi_kembali,
                 'konfirmasi_kembali_at' => now(),
                 'status' => PermitStatus::MenungguKonfirmasiKembali,
             ])->save();

@@ -7,6 +7,7 @@ use App\Http\Controllers\ApprovalController;
 use App\Http\Controllers\AttendanceController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\PasswordController;
+use App\Http\Controllers\Auth\ProfileController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\PermitController;
 use App\Http\Controllers\ReportController;
@@ -27,7 +28,8 @@ Route::middleware('guest')->group(function (): void {
 Route::middleware(['auth', 'active'])->group(function (): void {
     Route::post('/logout', [LoginController::class, 'destroy'])->name('logout');
 
-    Route::get('/password', [PasswordController::class, 'edit'])->name('password.edit');
+    Route::get('/profile', [PasswordController::class, 'edit'])->name('password.edit');
+    Route::put('/profile', [ProfileController::class, 'update'])->name('profile.update');
     Route::put('/password', [PasswordController::class, 'update'])->name('password.update');
 
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');

@@ -2,10 +2,13 @@
 
 namespace Tests\Feature;
 
+use App\Models\Division;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class AuthTest extends TestCase
@@ -146,5 +149,52 @@ class AuthTest extends TestCase
 
         $response->assertRedirect(route('password.edit'));
         $response->assertSessionHasErrors('current_password');
+    }
+
+    public function test_profile_page_displays_all_sections_and_user_can_update_profile_with_avatar(): void
+    {
+        Storage::fake('public');
+
+        $division = Division::query()->create(['nama' => 'Operasional', 'is_active' => true]);
+        $user = User::factory()->create([
+            'name' => 'Rina Kartika',
+            'email' => 'rina@savana.test',
+            'division_id' => $division->id,
+        ]);
+        $originalCode = $user->kode_karyawan;
+
+        $this->actingAs($user)
+            ->get(route('password.edit'))
+            ->assertOk()
+            ->assertSee('Foto Profil')
+            ->assertSee('Informasi Pribadi')
+            ->assertSee('Informasi Pekerjaan')
+            ->assertSee('Ganti Kata Sandi')
+            ->assertSee('Operasional');
+
+        $response = $this->actingAs($user)
+            ->from(route('password.edit'))
+            ->put(route('profile.update'), [
+                'avatar' => UploadedFile::fake()->image('avatar.png'),
+                'name' => 'Rina Baru',
+                'email' => 'rina.baru@savana.test',
+                'phone' => '08123456789',
+                'address' => 'Jl. Merdeka No. 10',
+                'job_title' => 'Koordinator Lapangan',
+                'kode_karyawan' => 'SVN-9999',
+            ]);
+
+        $response->assertRedirect(route('password.edit'));
+        $response->assertSessionHas('status');
+
+        $user->refresh();
+        $this->assertSame('Rina Baru', $user->name);
+        $this->assertSame('rina.baru@savana.test', $user->email);
+        $this->assertSame('08123456789', $user->phone);
+        $this->assertSame('Jl. Merdeka No. 10', $user->address);
+        $this->assertSame('Koordinator Lapangan', $user->job_title);
+        $this->assertSame($originalCode, $user->kode_karyawan);
+        $this->assertNotNull($user->avatar_path);
+        Storage::disk('public')->assertExists($user->avatar_path);
     }
 }
