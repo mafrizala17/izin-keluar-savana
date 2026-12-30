@@ -58,9 +58,11 @@ If you discover a security vulnerability within Laravel, please send an e-mail t
 The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
 
 ## Instalasi Lingkungan Pengembangan
+```bash
 composer install
 npm install && npm run build
 cp .env.example .env
 php artisan key:generate
 php artisan migrate --seed
 php artisan serve
+```
